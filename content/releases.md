@@ -5,6 +5,41 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.93.2 - Altais
+**Released: December 1, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-info-circle"}
+#description
+**Patch: the compiled container follows constructor changes.** Low risk: a deploy that edits an autowired class compiles a fresh container on its first request; nothing in configuration changes.
+::
+
+### Key Highlights
+
+::card
+#title
+A new constructor argument no longer breaks production
+#description
+In production the container is compiled to a file named by a signature of its definitions, and an
+autowired service was signed by its class name alone. A deploy that only added a dependency to a
+constructor kept the old compiled file, which went on calling that constructor with the old
+arguments, so every request that built the service failed with a 500. The signature now includes
+each autowired class file's modification time, found through Composer's class map without loading
+the class.
+::
+
+### Migration Notes
+
+- No configuration changes.
+- The first request after a deploy that edits an autowired class compiles a new container.
+- A constructor inherited from a parent class in another file is not covered. Clearing
+  `storage/cache/container` on deploy covers every case.
+
+```bash
+composer update glueful/framework
+```
+
+---
+
 ## v1.93.1 - Altais
 **Released: November 25, 2026**
 
