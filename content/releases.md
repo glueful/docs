@@ -5,6 +5,40 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.93.3 - Altais
+**Released: December 1, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-shield-check"}
+#description
+**Patch: security updates for mail and outgoing HTTP.** Low risk: the framework now requires patched releases of `symfony/mailer` and `symfony/http-client`; no code or configuration changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Mail and outgoing requests require patched Symfony releases
+#description
+`symfony/mailer` and `symfony/http-client` now require `^7.4.24` instead of `^7.4`. That closes six
+advisories: a man in the middle bypassing `require_tls` or injecting a reply after STARTTLS
+(CVE-2026-133751, CVE-2026-133755); `CachingHttpClient` and `NoPrivateNetworkHttpClient` sharing
+credentials, sending them to other origins or ignoring certificate pinning (CVE-2026-133750,
+CVE-2026-133757, CVE-2026-133758); and a request's proxy header choosing the proxy for outgoing
+requests in HTTP workers running under the CLI SAPI (CVE-2026-134792).
+::
+
+### Migration Notes
+
+- No configuration changes.
+- Update with `-W` so Composer can move the two Symfony packages along with the framework. Without
+  it, Composer keeps the older versions locked and cannot resolve the update.
+
+```bash
+composer update glueful/framework -W
+```
+
+---
+
 ## v1.93.2 - Altais
 **Released: December 1, 2026**
 
