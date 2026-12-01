@@ -5,6 +5,43 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.93.4 - Altais
+**Released: December 1, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-shield-check"}
+#description
+**Patch: logs no longer land in the public web root.** Low risk to update, but check your server: with the default `.env`, web requests wrote their logs to `public/storage/logs`, where they could be downloaded.
+::
+
+### Key Highlights
+
+::card
+#title
+Relative log paths resolve from the project root
+#description
+The skeleton's `.env` sets `LOG_FILE_PATH=storage/logs`. The framework used that relative path
+as-is, so PHP resolved it from the working directory, which under PHP-FPM is `public/`. Web
+requests wrote `framework.log` and the application logs to `public/storage/logs`, and a server
+whose document root is `public/` served them to anyone; console commands wrote to the real
+`storage/logs`, which hid the problem. Log paths now resolve against the project root through the
+new `Glueful\Logging\LogPath`. Absolute paths and streams such as `php://stderr` are unchanged.
+::
+
+### Migration Notes
+
+- No configuration changes. Your app's own `config/logging.php` is fixed by the update.
+- Check for logs already exposed. If `public/storage/logs` exists on your server, move its files
+  into `storage/logs` (rename any that clash, such as `framework.log`) and remove the folder.
+- Search your web server's access log for requests to `/storage/logs` to see whether anyone
+  downloaded them.
+- Consider denying `/storage/` in your web server configuration as well.
+
+```bash
+composer update glueful/framework
+```
+
+---
+
 ## v1.93.3 - Altais
 **Released: December 1, 2026**
 
