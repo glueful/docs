@@ -5,6 +5,40 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.94.1 - Aludra
+**Released: December 2, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-volume-off"}
+#description
+**Patch: quieter production logs.** Low risk. Three messages that were written on every request, two of them as warnings, drop to DEBUG, so a production log at INFO or WARNING shows what actually happened.
+::
+
+### Key Highlights
+
+::card
+#title
+An ordinary boot is not a warning
+#description
+The boot profiler logged "Framework boot completed" at WARNING whenever a boot took over 100ms,
+which a cold PHP-FPM boot usually does. It is now DEBUG, and only a boot of one second or more is a
+WARNING, logged as "Slow framework boot" (`BootProfiler::SLOW_BOOT_SECONDS`).
+::
+
+::card
+#title
+Services-only providers load quietly
+#description
+The skeleton's `AppServiceProvider` has only a static `services()` map, which the container loads.
+The extension manager also found it in `serviceproviders.enabled` and warned "Provider is not a
+ServiceProvider" on every boot. A class with `services()` is now skipped at DEBUG; a class with
+neither is still a warning. "DI container initialized" moves from INFO to DEBUG as well.
+::
+
+### Migration Notes
+
+- No configuration changes.
+- If a log alert matches "Framework boot completed" at WARNING, point it at "Slow framework boot".
+
 ## v1.94.0 - Aludra
 **Released: December 1, 2026**
 
