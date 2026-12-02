@@ -5,6 +5,59 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.94.0 - Aludra
+**Released: December 1, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-alert-triangle"}
+#description
+**Minor: every log file rotates, and errors reach `error.log`.** Moderate risk: log files change name and contents by default. Exceptions go to dated `framework-YYYY-MM-DD.log` files instead of one `framework.log` that grew forever, and application errors move from `app-*.log` to `error-*.log`. Anything that reads those files needs updating; requests and responses are unchanged.
+::
+
+### Key Highlights
+
+::card
+#title
+The framework channel rotates
+#description
+The container's PSR-3 logger, which the exception handler writes to, used a plain stream, so
+`framework.log` grew without limit even though its channel config said `'driver' => 'daily'`. It
+now writes `framework-2026-12-01.log` and keeps the channel's `days` (`LOG_ROTATION_DAYS`). Set the
+channel's `driver` to `'single'` for one file.
+::
+
+::card
+#title
+Errors reach error.log
+#description
+`LogManager`'s `app.log` handler took INFO and above and stopped records there, so `error.log` was
+never written. Each file now takes one level range: DEBUG to `debug.log`, INFO to WARNING to
+`app.log`, ERROR and above to `error.log`.
+::
+
+::card
+#title
+Rotation settings that do what they say
+#description
+`logging.rotation.strategy` was never read. It now accepts `daily` or `monthly`, and
+`configureRotation()` rebuilds the handlers so retention follows. The unimplemented `weekly` and
+`size` strategies and `max_size` are gone, and old dev `queries-*.log` files are pruned too.
+::
+
+### Migration Notes
+
+- New framework log lines go to `framework-YYYY-MM-DD.log`. The old `framework.log` stops growing
+  and is not deleted; archive or remove it yourself, and point log shippers or `tail -f` at
+  `framework-*.log`.
+- Application errors move from `app-*.log` to `error-*.log`; update anything that looked for them
+  in `app-*.log`.
+- Remove `max_size` from `config/logging.php`. `weekly` and `size` strategies behave as `daily`.
+
+```bash
+composer update glueful/framework
+```
+
+---
+
 ## v1.93.4 - Altais
 **Released: December 1, 2026**
 
