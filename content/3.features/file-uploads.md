@@ -11,7 +11,8 @@ The framework ships a ready-made **blob API** (`/blobs`) backed by the `blobs` t
 ## Blob HTTP API
 
 Registered by the framework under your API prefix (e.g. `/api/v1/blobs`) while
-`uploads.enabled` (`UPLOADS_ENABLED`) is true:
+`uploads.enabled` (`UPLOADS_ENABLED`) is true. It is a [route switch](/essentials/routing#route-switches),
+so turning uploads off removes these routes even from a cached route table:
 
 | Method | Path | Purpose |
 |---|---|---|

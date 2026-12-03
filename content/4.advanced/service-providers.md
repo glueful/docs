@@ -76,7 +76,7 @@ return [
 
 - **Definitions**: a static `services()` (array DSL) or a static `defs()` (typed definitions). If both exist, `defs()` wins. Definitions are compiled into the container before anything runs, so keep them free of side effects.
 - **Lifecycle (optional)**: extend `Glueful\Extensions\ServiceProvider` to get `register(ApplicationContext $context)` and `boot(ApplicationContext $context)`. `register()` runs for every provider first, then `boot()` runs after all providers are registered. Both must keep the `ApplicationContext $context` parameter, or PHP raises a fatal signature error.
-- In `register()` / `boot()` you can call the base class helpers: `loadRoutesFrom()`, `loadMigrationsFrom()`, `mergeConfig()`, `loadMessageCatalogs()`, `serveFrontend()`, `commands()`, `discoverCommands()`, `registerNotificationChannel()`. Providers can also declare `permissions()`, `roles()`, `voters()` and `policies()` for the permission catalog.
+- In `register()` / `boot()` you can call the base class helpers: `loadRoutesFrom()`, `declareRouteSwitch()` (in `register()` only; see [Route Switches](#route-switches)), `loadMigrationsFrom()`, `mergeConfig()`, `loadMessageCatalogs()`, `serveFrontend()`, `commands()`, `discoverCommands()`, `registerNotificationChannel()`. Providers can also declare `permissions()`, `roles()`, `voters()` and `policies()` for the permission catalog.
 - In production, a provider whose definitions fail to load is skipped and reported by `extensions:diagnose`; outside production the error is thrown.
 
 ```php
@@ -102,6 +102,27 @@ final class EventServiceProvider extends ServiceProvider
 ```
 
 Packaged extensions use the same `Glueful\Extensions\ServiceProvider` base, but are enabled in `config/extensions.php` (via `php glueful extensions:enable`) rather than `serviceproviders.php`. See [Building Extensions](/cookbook/extensions).
+
+## Route Switches
+
+**Since 1.96.** To let an application turn a group of your routes off (a storefront, an admin API), declare a [route switch](/essentials/routing#route-switches) in `register()` and register the group with `whenEnabled()` in your routes file:
+
+```php
+public function register(ApplicationContext $context): void
+{
+    $this->mergeConfig('shop', require __DIR__ . '/../config/shop.php');
+    $this->declareRouteSwitch('shop.storefront.enabled', default: true);
+}
+```
+
+```php
+// routes.php
+$router->whenEnabled('shop.storefront.enabled', function (Router $router) {
+    $router->get('/shop/products', [ProductController::class, 'index']);
+});
+```
+
+Declare in `register()`, never `boot()`: switch values are read when the router is built, which can happen while another provider boots, and a later declaration throws. Keep the declared default the same as your config default. The value is part of the route cache's signature, so changing it in config or `.env` takes effect on the next boot even with a cached route table, which a plain `if (config(...))` around routes does not. App-local providers that extend `Glueful\Extensions\ServiceProvider` declare switches the same way; apps can also list them in `config/api.php` under `route_switches`.
 
 ## Built-in Providers
 

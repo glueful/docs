@@ -34,6 +34,8 @@ SESSION_COOKIE_ENABLED=true
 | `SESSION_COOKIE_SECURE` | `secure` | `true` |
 | `SESSION_COOKIE_SAMESITE` | `same_site` | `lax` (`lax`, `strict`, `none`) |
 
+When the transport is off, the `/auth/session/*` routes are not registered at all. The setting is a [route switch](/essentials/routing#route-switches), so turning it off removes them even from a cached route table (before 1.96, a cached table kept them live until the cache was cleared).
+
 Change the cookie names if several Glueful apps share a parent domain, so their cookies don't collide. `SameSite` values other than `lax`, `strict`, `none` or empty throw when a cookie is issued.
 
 `SESSION_COOKIE_SECURE=true` means browsers only send the cookies over HTTPS. For plain-HTTP local development, set it to `false` in `.env` and nowhere else.
