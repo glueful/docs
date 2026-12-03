@@ -5,6 +5,39 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.97.2 - Amadioha
+**Released: December 3, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-database"}
+#description
+**Patch: soft-delete filtering for joins and aliases.** Low risk. Joins between two soft-deletable tables work, and an aliased table is filtered again.
+::
+
+### Key Highlights
+
+::card
+#title
+Joining two soft-deletable tables works
+#description
+The soft-delete filter wrote an unqualified `deleted_at IS NULL`, so joining another table that also has
+`deleted_at` (users and profiles, for example) failed with "column reference is ambiguous" on PostgreSQL and
+SQLite. The filter now names the primary table: `"users"."deleted_at" IS NULL`.
+::
+
+::card
+#title
+Aliased tables are filtered again
+#description
+With `table('users u')` or `table('users as u')`, the filter looked for `deleted_at` on a table literally named
+`users u`, found none and skipped itself, so soft-deleted rows were returned. The alias is now resolved: the
+column check uses the real table and the predicate uses the alias. `withTrashed()` and `onlyTrashed()` match.
+::
+
+### Migration Notes
+
+- No configuration or schema changes.
+- Queries on an aliased table no longer return soft-deleted rows; use `withTrashed()` where that was relied on.
+
 ## v1.97.1 - Amadioha
 **Released: December 3, 2026**
 
