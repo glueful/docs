@@ -5,6 +5,52 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.95.0 - Alya
+**Released: December 3, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-lock"}
+#description
+**Minor: row locks in the query builder.** Low risk. New `lockForUpdate()` and `sharedLock()` methods, plus two fixes to the query cache and `paginate()`. Existing queries are unchanged; only code that implements the query builder's interfaces itself needs the new methods.
+::
+
+### Key Highlights
+
+::card
+#title
+lockForUpdate() and sharedLock()
+#description
+On `db($context)->table(...)` and `Model::query($context)`, they add the locking clause for the
+connection's database after `LIMIT`/`OFFSET`: `FOR UPDATE` / `FOR SHARE` on PostgreSQL,
+`FOR UPDATE` / `LOCK IN SHARE MODE` on MySQL 5.7 and 8.x, and none on SQLite, whose write
+transactions already lock the whole database. Use them inside `transaction()`. See
+[Row Locks](/essentials/database#row-locks).
+::
+
+::card
+#title
+RowLock::clause() for hand-written SQL
+#description
+`Glueful\Database\Query\RowLock::clause($db->getDriverName(), RowLock::UPDATE)` returns the same
+clause, so raw queries no longer need their own driver check. An unknown driver gets no clause
+instead of a syntax error.
+::
+
+::card
+#title
+Locked reads skip the cache, and paginate() handles limits
+#description
+The query cache skipped only `FOR UPDATE`, so a cached shared-lock read could come back without
+taking its lock; it now skips every locking clause. `paginate()` on a query that already had a
+limit and an offset produced invalid SQL; it now pages correctly and drops the lock from its
+count query.
+::
+
+### Migration Notes
+
+- No configuration changes, and existing queries behave as before.
+- `QueryStateInterface` gains `setLock()` / `getLock()`, `SelectBuilderInterface` gains `buildLockClause()`, and `QueryBuilderInterface` gains `lockForUpdate()` / `sharedLock()`. Only custom implementations of those interfaces need updating.
+- Hand-written `FOR UPDATE` checks can move to `RowLock::clause()`.
+
 ## v1.94.1 - Aludra
 **Released: December 2, 2026**
 
