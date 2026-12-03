@@ -5,6 +5,99 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.97.0 - Amadioha
+**Released: December 3, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-key"}
+#description
+**Minor: bound API keys and webhooks.** Moderate risk. An API key or webhook subscription can now belong to one owner (for example one business on a multi-tenant install). Two additive migrations; existing keys and subscriptions behave exactly as before.
+::
+
+### Key Highlights
+
+::card
+#title
+Bindings: one owner per key or subscription
+#description
+A binding is an opaque `{type, id}` pair (`Glueful\Bindings\Binding`) that core stores and compares but never
+interprets. An extension gives a type meaning by implementing `Glueful\Bindings\Contracts\BindingProvider` and
+tagging it `bindings.providers`; the tenancy extension owns type `tenant`. One provider per type, and
+`BindingRegistry` answers whether a type is being enforced and which binding is current.
+::
+
+::card
+#title
+Bound API keys
+#description
+`ApiKeyService::create()` takes a `binding`, and `apikey:create` a `--binding=type:id` option. During
+authentication, on every route, a bound key is refused unless its type is being enforced, and the provider
+confines the request to the binding. A refused binding gets the same 401 as an unknown key; a request whose
+selectors name a different owner gets a 403. Rotation keeps the binding, and nothing can move a key to another one.
+::
+
+::card
+#title
+Bound webhook subscriptions
+#description
+`Webhook::subscribe()` takes a binding. An event reaches the subscriptions bound to the binding it was raised in,
+plus every unbound subscription. A subscription's binding can't be changed after creation, so queued and retried
+deliveries never reach another owner's URL. The management API returns `binding`, accepts it on create, filters
+with `?binding_type=&binding_id=`, and answers `422` to an update that includes it.
+::
+
+### Migration Notes
+
+- Run `php glueful migrate:run`: `auth/004_AddApiKeyBinding` and `webhooks/002_AddWebhookSubscriptionBinding` add nullable `binding_type` / `binding_id` columns.
+- Existing keys and subscriptions stay unbound and behave as before; unbound subscriptions keep receiving every event, so review them before onboarding tenants.
+- Creating a bound key or subscription for a type no provider is enforcing throws `BindingRefusedException` (the management API answers `422`).
+- Changing a key's or subscription's binding through the model now throws a `LogicException`.
+
+## v1.96.0 - Alzirr
+**Released: December 3, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-toggle-right"}
+#description
+**Minor: route switches.** Low risk. Config keys that turn route groups on or off and stay correct under the route cache, for the framework, extensions and applications. No defaults change.
+::
+
+### Key Highlights
+
+::card
+#title
+Route switches for providers, apps and attribute routes
+#description
+A provider declares a switch in `register()` with `$this->declareRouteSwitch('shop.storefront.enabled', default: true)`;
+an application lists its own in `config/api.php` under `route_switches`. Routes files register the group with
+`$router->whenEnabled('shop.storefront.enabled', fn (Router $router) => ...)`, and attribute-routed controllers
+use `#[WhenEnabled('shop.storefront.enabled')]` on the class or an action. Every value is part of the cached
+route table's signature, so changing it in config or `.env` rebuilds the table.
+::
+
+::card
+#title
+Switch off the generic table routes
+#description
+`RESOURCE_ROUTES_ENABLED=false` removes `/data/{table}` and `/data/{table}/{uuid}` (and the bulk routes) for
+applications that serve only their own endpoints. The API docs stop listing them too.
+::
+
+::card
+#title
+No more stale cached routes for config-gated groups
+#description
+The cookie session routes (`SESSION_COOKIE_ENABLED`), the upload routes (`UPLOADS_ENABLED`) and the bulk
+routes (`RESOURCE_BULK_OPERATIONS`) checked config directly, and the route cache's signature does not cover
+env values. Turning one off in `.env` kept its routes live until the cache was cleared; disabling the cookie
+transport left its refresh and logout endpoints reachable. They are route switches now.
+::
+
+### Migration Notes
+
+- No defaults change; existing routes register exactly as before.
+- A switched-off route is not registered: requests get the standard `404` (or `405` when another method on the same path is still on).
+- To declare switches for your own routes, add `'route_switches' => []` to your `config/api.php` and list `config key => default` entries.
+- Declare provider switches in `register()`, never `boot()`: a declaration after the Router is built throws.
+
 ## v1.95.0 - Alya
 **Released: December 3, 2026**
 
