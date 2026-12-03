@@ -5,6 +5,30 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.97.1 - Amadioha
+**Released: December 3, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-refresh"}
+#description
+**Patch: request cleanup hardening.** Low risk. Request-boundary callbacks all run even when one fails, and request state is always reset.
+::
+
+### Key Highlights
+
+::card
+#title
+Request cleanup doesn't stop at the first failure
+#description
+`RequestLifecycle` skipped the remaining `onBeginRequest` / `onEndRequest` callbacks when one threw, and
+`endRequest()` then skipped resetting request state. On a long-running worker that could carry request state,
+such as a tenant pinned by a bound API key, into the next request. Every callback now runs, the state is always
+reset, and the first failure is rethrown afterwards.
+::
+
+### Migration Notes
+
+- No configuration or schema changes.
+
 ## v1.97.0 - Amadioha
 **Released: December 3, 2026**
 
