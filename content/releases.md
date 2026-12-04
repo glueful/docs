@@ -5,6 +5,85 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.98.1 - Amansinaya
+**Released: December 4, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-key"}
+#description
+**Patch: API-key requests through the `auth` middleware.** Low risk. A request carrying only an `X-API-Key` header authenticates, and key requests get `auth.user.uuid`.
+::
+
+### Key Highlights
+
+::card
+#title
+`X-API-Key` alone authenticates
+#description
+The `auth` middleware's credential check looked only for a Bearer token before running the providers, so a
+request with just `X-API-Key` (or `Authorization: ApiKey <key>`) was refused with "Authentication required"
+even though the `api_key` provider reads both. When `api_key` is one of the middleware's providers, those
+sources (and `?api_key=` when `security.api_keys.allow_query_param` is on) now count. An unknown key gets
+"Invalid credentials".
+::
+
+::card
+#title
+`auth.user.uuid` on API-key requests
+#description
+`auth.user.uuid` was set only from the session or JWT, so key requests had `auth.user` but no
+`auth.user.uuid`. The middleware now fills it from the authenticated identity.
+::
+
+### Migration Notes
+
+- No configuration or schema changes.
+
+## v1.98.0 - Amansinaya
+**Released: December 4, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-arrows-join"}
+#description
+**Minor: multi-condition join ON clauses.** Moderate risk. Joins can carry several ON conditions, so a LEFT JOIN can filter the joined table without dropping rows. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Closure-built ON clauses
+#description
+`join()`, `leftJoin()` and `rightJoin()` (query builder and ORM builder) accept a closure in place of the first
+column. It receives a `Glueful\Database\Query\JoinConditions` and builds the ON clause with `on()`/`orOn()`
+(column to column), `where()`/`orWhere()` (column to a bound value) and `whereNull()`/`whereNotNull()`. On a
+LEFT JOIN a row that fails a condition keeps the primary row with NULL joined columns:
+
+```php
+$db->table('users u')
+    ->leftJoin('profiles p', fn (JoinConditions $j) => $j
+        ->on('p.user_id', '=', 'u.id')
+        ->whereNull('p.deleted_at'))
+    ->get();
+```
+
+The automatic soft-delete filter still covers the primary table only; filter joined tables this way.
+::
+
+::card
+#title
+Join fixes
+#description
+`QueryBuilder::hasJoins()` always returned `false`, so the ORM soft-delete scope never qualified `deleted_at` on
+joined queries; it now writes `table.deleted_at`. `count()` and `max()` now send JOIN bindings ahead of WHERE
+bindings, so a join that binds a value counts correctly.
+::
+
+### Migration Notes
+
+- No configuration or schema changes. Existing `join('t', 'a', '=', 'b')` calls are unchanged.
+- Custom implementations of `QueryBuilderInterface` or `JoinClauseInterface` must adopt the widened join
+  signatures (`string|Closure $first`, nullable operator/second) and the new `newConditions()` /
+  `addWithConditions()` methods.
+
 ## v1.97.2 - Amadioha
 **Released: December 3, 2026**
 
