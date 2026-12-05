@@ -5,6 +5,588 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.105.6 - Aspidiske
+**Released: December 5, 2026**
+
+::u-alert{color="neutral" variant="subtle" icon="i-tabler-bug"}
+#description
+**Patch: bug fixes.** Low risk. No configuration or schema changes required.
+::
+
+### Key Highlights
+
+::card
+#title
+Schedulers release their pooled connection
+#description
+`JobScheduler` stored job closures bound to itself, a reference cycle that kept a dropped scheduler, its database
+connection and the pooled handle alive until PHP's cycle collector ran. On SQLite (a one-connection pool) the next
+scheduler waited out the full 30-second acquisition timeout; on other drivers each scheduler created in a long-running
+process held a pool slot. The scheduler is now freed as soon as it goes out of scope.
+::
+
+::card
+#title
+The OpenAPI server URL falls back to `BASE_URL`
+#description
+The framework's default `config/documentation.php` resolved the documented server from `API_SERVER_URL` and then
+`APP_URL`, skipping `BASE_URL`. Apps without their own copy of that file documented `http://localhost` when only
+`BASE_URL` was set. The order is now `API_SERVER_URL`, `BASE_URL`, `APP_URL`.
+::
+
+### Migration Notes
+
+- None required. If you relied on `APP_URL` for the documented server while `BASE_URL` pointed elsewhere, set
+  `API_SERVER_URL` explicitly.
+
+## v1.105.5 - Aspidiske
+**Released: December 5, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-shield-lock"}
+#description
+**Patch: security fix for client IP resolution.** Upgrade recommended. Apps behind a load balancer must list it in `security.trusted_proxies`.
+::
+
+### Key Highlights
+
+::card
+#title
+The client IP honours trusted proxies only
+#description
+The IP stored on auth sessions and sent in `AuthenticationFailedEvent` came from the first `X-Forwarded-For` or
+`X-Real-IP` entry of any request, so a client could set the address recorded in sessions, audit and security logs.
+`Utils::getClientIp()` and the lockdown middleware's fallback had the same flaw. All of them now resolve the address
+like `Request::getClientIp()`: forwarding headers count only when the connecting address is a trusted proxy.
+::
+
+### Migration Notes
+
+- Behind a load balancer or reverse proxy, list it in `security.trusted_proxies` (the rate limiter and IP allowlists
+  already required this); until you do, session and audit IPs show the proxy's address.
+- `X-Real-IP`, `CF-Connecting-IP`, `Client-IP` and similar headers are no longer read; use `X-Forwarded-For` from a
+  trusted proxy.
+
+## v1.105.4 - Aspidiske
+**Released: December 5, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-shield-lock"}
+#description
+**Patch: security fix for pooled database connections.** Upgrade recommended for PostgreSQL deployments with pooling on (the default). No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Pooled connections honour the SSL mode
+#description
+With pooling on, the pool built its connection settings from its own copy of the code, which never received the
+PostgreSQL `sslmode` and `connect_timeout` or the connect-timeout option. A production `sslmode=require` was dropped
+for every pooled connection, leaving libpq's `prefer`, which falls back to an unencrypted connection. Pooled and
+direct connections now open handles the same way.
+::
+
+### Migration Notes
+
+- With pooling on, pgsql connections now enforce the configured `sslmode` (`require` by default in production). A
+  server without TLS that pooled connections reached in plaintext now refuses them, as direct connections already
+  did; set `DB_PGSQL_SSL_MODE` explicitly if that server is intentionally unencrypted.
+
+## v1.105.3 - Aspidiske
+**Released: December 5, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-arrows-split"}
+#description
+**Patch: internal refactor.** Low risk. No behaviour, configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Blob upload controller split
+#description
+`UploadController` now delegates serving a blob's bytes (Range requests, ETags, resized variants, cache and
+security headers) and its access decisions to internal classes. Its constructor and the public
+`UploadController::blobUrl()` helper are unchanged.
+::
+
+### Migration Notes
+
+- None.
+
+## v1.105.2 - Aspidiske
+**Released: December 5, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-shield-check"}
+#description
+**Patch: security fix for health checks.** Low risk; upgrade recommended. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Health checks stop disclosing configuration
+#description
+With the migrations table missing, the public `/health` endpoints returned the database host and name and the
+server's base path, whatever `app.debug` was set to; a failed database or cache check returned the raw exception
+text. Those details are gone, and exception text now appears only with `app.debug` on (it is always logged).
+::
+
+::card
+#title
+Router split into focused collaborators
+#description
+`Router` keeps registration, matching and dispatch, and delegates handler invocation, the middleware pipeline,
+response normalization, preflight CORS and route-cache hydration to internal classes. Dispatch behaviour is
+unchanged. `[$instance, 'method']` route handlers now dispatch instead of throwing a `TypeError`.
+::
+
+### Migration Notes
+
+- Monitors that read exception text from a failed health check now get a short summary unless `app.debug` is on.
+- `Router` no longer has the protected `maybeWrapPsr15Middleware()`; only a subclass calling it is affected.
+
+## v1.105.1 - Aspidiske
+**Released: December 5, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-arrows-split"}
+#description
+**Patch: internal refactor.** Low risk. No behaviour, configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+OpenAPI reflect generator split into focused builders
+#description
+`RouteReflectionDocGenerator` now assembles each operation and delegates parameters, request bodies and responses
+to dedicated internal builders. The generated OpenAPI output is byte-identical.
+::
+
+### Migration Notes
+
+- None.
+
+## v1.105.0 - Aspidiske
+**Released: December 5, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-trash"}
+#description
+**Minor: dead-code removal.** Low risk. Removes public methods that were unreachable, could not work, or were superseded. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Broken middleware factories removed
+#description
+`CSRFMiddleware::withApiExemptions()`, `forSpa()` and `forApi()` built the middleware with no cache, so their tokens
+never validated. The `AdminPermissionMiddleware` factories (`superuser()`, `systemAdmin()`, `userAdmin()`,
+`contentAdmin()`, `readOnly()`) had no container, so no permission manager to check against. Use the `csrf` and
+`admin` middleware aliases.
+::
+
+::card
+#title
+Unreachable and superseded code removed
+#description
+`ConfigController` was never routed. `DocGenerator`'s old JSON-definition pipeline read config keys removed in an
+earlier release; OpenAPI generation through `OpenApiGenerator` is unchanged. `LogManager::logApiRequest()` is
+replaced by `RequestResponseLoggingMiddleware`.
+::
+
+### Migration Notes
+
+- Code calling a removed method fails with an undefined-method error. Replace CSRF factories with the `csrf` alias,
+  `CSRFMiddleware::forContext()` or `fromConfig()`; admin factories with the `admin` alias.
+- Request logging: use `RequestResponseLoggingMiddleware` instead of `LogManager::logApiRequest()`.
+
+## v1.104.1 - Ascella
+**Released: December 5, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-message-check"}
+#description
+**Patch: FormRequest custom messages.** Low risk. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Custom validation messages reach the client
+#description
+A `FormRequest`'s `messages()` were dropped: the exception handler rendered the raw errors. They are now applied,
+matched to the rule that actually failed (`email.required`, then `email`) rather than by searching the default
+message text, which could pick the wrong message.
+::
+
+### Migration Notes
+
+- `FormRequest::attributes()` is removed. It never had an effect; word errors with `messages()`.
+- An overridden `failedValidation()` now receives the errors with `messages()` already applied.
+
+## v1.104.0 - Ascella
+**Released: December 5, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-refresh-dot"}
+#description
+**Minor: repeated boots in one process.** Low risk. Mostly affects test suites. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+A second boot gets its routes
+#description
+The route manifest and each extension's routes file were loaded once per process, so a second boot in the same
+process, such as a test suite booting an app per test, built a router with no routes unless they came from the
+route cache. A repeat boot now loads them again.
+::
+
+::card
+#title
+Framework::resetStatics()
+#description
+Extensions register query hooks, interceptors and execution wrappers in static registries bound to their boot's
+services, so booting one app after another stacked another set each time. `Framework::resetStatics()` clears them;
+`Glueful\Testing\TestCase` calls it before each boot. Don't call it while an earlier app is still in use.
+::
+
+### Migration Notes
+
+- If your test case overrides `createApplication()` and boots a fresh app per test, call `Framework::resetStatics()` before booting. If it reuses one app, don't.
+- Calls to `RouteManifest::reset()` or `ServiceProvider::resetLoadedRoutes()` before a boot can be removed.
+
+## v1.103.0 - Arneb
+**Released: December 5, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-server-bolt"}
+#description
+**Minor: request context and response wrapping for long-running workers.** Low risk. Adds per-response resource wrapping and fixes shared cache tag mappings. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+RequestContext follows the handled request
+#description
+`RequestContext` was rebuilt each request from `$_SERVER`, cookies and the body. A worker server that hands the
+application a request without filling those globals left it empty, so bearer-token lookups through it found
+nothing. `Application::handle()` now binds a PSR-7 version of the request it handles, built with the new
+`ServerRequestFactory::fromSymfony()`, and `RequestContext` resets from it.
+::
+
+::card
+#title
+Per-response resource wrapping
+#description
+`JsonResource::make($user)->withWrapper('user')` or `->withoutWrapper()` changes the wrapper for one response. The
+static `wrap()` and `withoutWrapping()` change it for every resource in the process, so they belong at boot.
+::
+
+::card
+#title
+Cache tag mappings stay consistent across processes
+#description
+`CacheTaggingService` read its shared tag mappings once per process and wrote them back whole, so a worker missed
+keys other processes had tagged and erased their tags. It now reads them on every operation.
+::
+
+### Migration Notes
+
+- If you call `JsonResource::wrap()` or `withoutWrapping()` inside a controller, switch to `withWrapper()` / `withoutWrapper()` on the resource.
+- No other changes needed.
+
+## v1.102.1 - Arkab
+**Released: December 5, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-refresh"}
+#description
+**Patch: more request isolation for long-running workers.** Low risk. Recommended if you run under `APP_LONG_RUNNING`. PHP-FPM deployments were not affected. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Services get the request being handled
+#description
+The container's `Request` was built once from the globals, so in a worker any service that resolved it, such as
+`Cors`, `SecurityManager` or `ValidatedRequest`, read the first request's path, headers and client IP.
+`Application::handle()` now binds the request it is handling.
+::
+
+::card
+#title
+Abandoned transactions are rolled back at request end
+#description
+Database handles are shared by the whole process, so a transaction a request left open used to swallow the next
+request's writes. At the end of each request, open transactions are now rolled back and a warning is logged.
+::
+
+### Migration Notes
+
+- No code changes needed. If the new warning appears, find the code path that begins a transaction without committing or rolling it back.
+
+## v1.102.0 - Arkab
+**Released: December 5, 2026**
+
+::u-alert{color="error" variant="subtle" icon="i-tabler-shield-lock"}
+#description
+**Minor: security fix for long-running workers.** Upgrade promptly if you run under `APP_LONG_RUNNING` (RoadRunner, Swoole, FrankenPHP). PHP-FPM deployments were not exposed. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+A worker no longer reuses the first request's user
+#description
+One worker process serves many requests, but the per-request user context was never reset, so after the first
+authenticated request every later request could be authorized as that user. The auth middleware now keeps the
+enriched `auth.user`, roles, claims and tenant only when they match the user this request authenticated as; the
+user context resets between requests; and shared controllers see the current request and its verified user.
+::
+
+::card
+#title
+Per-request resets run in production
+#description
+The request-lifecycle resets (session and token caches, the authentication guard, `RequestContext`) were only
+registered for the development container. They now run with the compiled production container too, at the start
+and the end of each request. `request_id()` is now generated per request, and the development query monitor and
+field-selection metrics no longer accumulate across requests.
+::
+
+### Migration Notes
+
+- No code changes needed. Upgrade promptly if you serve requests from a long-running worker.
+- `request_id()` now differs between requests in the same worker; if something relied on it staying constant for the process, give it its own id.
+
+## v1.101.0 - Anser
+**Released: December 4, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-filter-check"}
+#description
+**Minor: field-selection limits and dead-code cleanup.** Low risk. One fix, plus deprecations of parameters that never did anything. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Field-selection limits apply on every route
+#description
+A controller that type-hints `FieldSelector` on a route without the `field_selection` middleware got hardcoded
+limits (depth 6, 200 fields, 1000 items). The router now reads `strict`, `maxDepth`, `maxFields` and `maxItems`
+from `api.field_selection`, as the middleware does, so lowered limits protect those routes too.
+::
+
+::card
+#title
+Dead code removed, unused parameters deprecated
+#description
+PHPStan no longer ignores unused private methods and write-only properties. The 37 findings it was hiding are
+fixed. Constructor and setter parameters that were accepted but never used, such as `Projector`'s limit defaults,
+`CircuitBreaker`/`RecoveryManager` `$config` and `Lock` `$ttl`, are deprecated for removal in 2.0 and still accepted.
+`CacheMaintenanceTask` no longer opens a cache connection it never used.
+::
+
+### Migration Notes
+
+- No action needed. If you pass any of the deprecated parameters (listed in the CHANGELOG), you can stop: they had no effect.
+- If you lowered `api.field_selection` limits, they now also apply to controllers that inject `FieldSelector` without the middleware. A selection deeper or wider than the limits is now rejected there, and lists are capped at `maxItems`.
+
+## v1.100.0 - Angetenar
+**Released: December 4, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-file-text"}
+#description
+**Minor: logging, scheduler results and SQLite quoting.** Moderate risk. Framework log lines move to your application logger, the scheduler reports failures honestly, and SQLite now rejects misspelled columns. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Framework internals log through PSR-3
+#description
+About 200 direct `error_log()` calls in auth, routing, caching, queues, the scheduler, the connection pool and the
+schema builder now go through the new `FrameworkLogger`. It returns the container's PSR-3 logger, or an
+`ErrorLogLogger` fallback where no logger exists yet. Messages are static, dynamic values go in the context, and
+each line has a real level, so it reaches your log channels. The pool no longer logs its DSN, and the duplicate-query
+warning no longer logs bound values.
+::
+
+::card
+#title
+The scheduler tells the truth
+#description
+`JobScheduler::runDueJobs()` and `runAllJobs()` return one `{job, ok, error}` result per job, and one failing job no
+longer skips the rest. A job whose handler was refused used to be recorded as a success; it is now a failure.
+`queue:scheduler run` prints a ✓/✗ line per job and exits non-zero when any job failed.
+::
+
+::card
+#title
+SQLite rejects misspelled columns
+#description
+SQLite reads a double-quoted name that matches no column as a string, so a typo in a select, a where clause or an
+index silently became a constant. SQLite identifiers are now quoted with backticks, and a misspelling fails with
+"no such column". The new `SQLiteDriver::quote()` quotes a single name.
+::
+
+::card
+#title
+Connection pool session isolation
+#description
+A single failed `DISCARD ALL` on PostgreSQL used to turn session reset off for the whole pool. Now only a server that
+doesn't support the statement turns it off; any other failure retires that one connection. MySQL no longer sends
+`RESET CONNECTION`, which is not SQL. Its pooled connections keep session state between borrowers, and only the
+rollback of an open transaction is guaranteed.
+::
+
+::card
+#title
+Smaller fixes
+#description
+API metrics are re-queued when the batch insert fails instead of being lost. An extension routes file that throws
+stops the boot in production too. `SendNotification` no longer claims a fallback was queued.
+::
+
+### Migration Notes
+
+- Framework log lines now go to the application logger instead of PHP's error log. Update anything that scraped `error_log` for them.
+- `queue:scheduler run` exits non-zero when a job fails. Check cron alerting.
+- On SQLite, queries or migrations that referenced a missing column now fail with "no such column". Fix the column name. Tests that compare SQLite SQL text see backticks instead of double quotes.
+- MySQL connection pools do not reset session state between borrowers. Don't rely on session variables or temporary tables being cleared on release.
+
+## v1.99.1 - Anadolu
+**Released: December 4, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-database-exclamation"}
+#description
+**Patch: silent schema failures and noisy logs.** Low risk. Two schema helpers stop swallowing errors, and login no longer writes session IDs to the error log.
+::
+
+### Key Highlights
+
+::card
+#title
+Schema helpers stop swallowing errors
+#description
+`SchemaBuilder::addIndex()` and `addForeignKey()` caught DDL errors, logged them and returned as if they had
+succeeded, so a migration could finish without its index or constraint. They now throw `RuntimeException`.
+On SQLite, `addForeignKey()` was a silent no-op; it now goes through `alterTable()` and creates the constraint.
+`dropIndex()` and `dropForeignKey()` keep their `bool` result.
+::
+
+::card
+#title
+Quieter, safer logs
+#description
+Login no longer writes the session ID and user UUID to `error_log`, and `RequestUserContext` no longer dumps cache
+stats from its destructor in debug mode. The `auth` middleware also drops a redundant second JWT decode.
+::
+
+### Migration Notes
+
+- A migration whose `addIndex()` / `addForeignKey()` DDL fails now stops with an exception. On SQLite, `addForeignKey()` now adds the constraint, so existing rows must satisfy it.
+- No configuration or schema changes.
+
+## v1.99.0 - Anadolu
+**Released: December 4, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-alert-octagon"}
+#description
+**Minor: fail-fast boot.** Moderate risk. A boot error now stops the app instead of leaving it half-booted. Check your error log for swallowed boot errors before upgrading. No configuration or schema changes.
+::
+
+### Key Highlights
+
+::card
+#title
+Boot fails fast
+#description
+An error while loading routes or attribute controllers, initializing auth providers, or discovering, constructing,
+registering or booting an extension provider now stops the boot in every environment. Before, the framework
+logged one `error_log` line and served the app anyway, with routes missing, auth half set up, or every provider
+after the failing one left unbooted. A provider failure is rethrown as a `RuntimeException` naming the provider
+and the phase, with the original error as its previous exception. Writing the route cache stays non-fatal.
+::
+
+::card
+#title
+No process-wide session reads
+#description
+`TracingMiddleware` takes `enduser.id` from the request's `auth.user.uuid` attribute, and the audit user resolver
+and log auth context no longer read `$_SESSION`, which a long-running worker shares across requests.
+::
+
+::card
+#title
+Smaller fixes
+#description
+`SecureSerializer` drops allow-list entries for classes that don't exist (the RBAC extension models and four
+legacy cache classes). Running the framework's own CLI from its checkout no longer loads its route files twice.
+::
+
+### Migration Notes
+
+- Search your error log for `HTTP layer initialization failed`, `Auth initialization failed`, `Extensions discovery failed`, `Extensions boot failed` and `[Extensions] Provider failed during`. Each is a failure that now stops the boot.
+- A provider whose `boot()` queries the database or cache stops the boot while that service is down. Move such work out of `boot()` or make it lazy.
+- Tracing or audit attribution that relied on `$_SESSION['user_uuid']` / `$_SESSION['user_id']` should use the `auth` middleware's `auth.user.uuid` request attribute.
+
+## v1.98.2 - Amansinaya
+**Released: December 4, 2026**
+
+::u-alert{color="success" variant="subtle" icon="i-tabler-shield-check"}
+#description
+**Patch: auth, JWT and encryption correctness fixes.** Low risk. Two observable changes: auth logs and events carry `token_fingerprint` instead of `token_prefix`, and long-running workers no longer read credentials from process-wide headers.
+::
+
+### Key Highlights
+
+::card
+#title
+Credentials come from the handled request
+#description
+The `auth` middleware reads the Bearer token, then the API key, from the request it is handling. `TokenManager`'s
+server-level lookup (the container's `RequestContext`, `getallheaders()`, `apache_request_headers()`) is now a
+last resort, skipped when `APP_LONG_RUNNING=true`. A programmatic `$app->handle($request)` without a bound
+container no longer fails with "Authentication error occurred" when the request carries a valid token.
+::
+
+::card
+#title
+No credential material in logs
+#description
+Auth log lines and the `HttpAuthSuccessEvent` payload carried the first 10 characters of the credential as
+`token_prefix`. They now carry `token_fingerprint`, the first 12 hex characters of its SHA-256, which still
+correlates requests without exposing part of an API key.
+::
+
+::card
+#title
+Encryption and JWT fixes
+#description
+An encrypted empty string decrypts again. `JWTService::setContext()` clears the cached key and algorithm, `iat`
+and `nbf` allow 60 seconds of clock drift (`exp` is unchanged), and `signRS256()` throws on a JSON encoding
+failure. The `catch (\Error)` fallbacks in the middleware, which hid real `TypeError`s, are gone.
+::
+
+### Migration Notes
+
+- Log pipelines or `HttpAuthSuccessEvent` listeners reading `token_prefix` should read `token_fingerprint`.
+- On a long-running runtime, a server that strips `Authorization` before PHP must forward it (for example `CGIPassAuth On`).
+- No configuration or schema changes.
+
 ## v1.98.1 - Amansinaya
 **Released: December 4, 2026**
 
