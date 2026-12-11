@@ -5,6 +5,188 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.108.1 - Azha
+**Released: December 10, 2026**
+
+::u-alert{color="neutral" variant="subtle" icon="i-tabler-bug"}
+#description
+**Patch: database fixes.** Low risk. No configuration or schema changes required.
+::
+
+### Key Highlights
+
+::card
+#title
+PostgreSQL soft-delete detection resolves tables like the query does
+#description
+Whether a table has `deleted_at` was looked up by bare name in any schema. A same-named table in another schema
+decided for this one, and a schema-qualified table never matched, so its deleted rows were returned and deletes were
+hard. The check now asks `pg_catalog` for the same quoted identifier through the connection's `search_path`. It is
+also about 6x cheaper per table (about 130 µs against 780 µs, median on a local PostgreSQL 19).
+::
+
+::card
+#title
+`count()`, `exists()` and `max()` quote identifiers
+#description
+They put the table (and `max()` its column) into SQL unquoted, so reserved-word names failed on every driver and
+mixed-case names failed on PostgreSQL, while `get()` worked.
+::
+
+### Migration Notes
+
+- None required. Keep the PostgreSQL `search_path` fixed per connection (`DB_PGSQL_SCHEMA`).
+- A custom `SelectBuilderInterface` implementation must add `buildFromClause()` and `formatColumnReference()`.
+
+## v1.108.0 - Azha
+**Released: December 10, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-sparkles"}
+#description
+**Minor: request-path performance and a route-cache fix.** Low-to-moderate risk. No schema changes; recompile the
+container after upgrading, and note one removed `QueryBuilder` constructor argument (see Migration Notes).
+::
+
+### Key Highlights
+
+::card
+#title
+Public requests stop building the auth stack
+#description
+The per-request resets used to construct the session store, token manager, auth guard, request context and PSR-7
+request (and the database and cache behind them) on every request just to reset them. They now reset only services
+already built, using the new `TracksResolvedServices::isResolved()` on both the runtime and the compiled container.
+::
+
+::card
+#title
+Logging no longer authenticates
+#description
+A log record's `user_id` comes from the identity the auth middleware already put on the request. It used to build
+the authentication service and re-validate the bearer token on every record.
+::
+
+::card
+#title
+Forged tokens are refused without I/O
+#description
+`JwtAuthenticationProvider` reads the token from the request first and verifies its signature and expiry before the
+session store lookup, so a forged, malformed or expired token costs no cache or database read.
+::
+
+::card
+#title
+Framework route changes invalidate the route cache
+#description
+The route cache signature looked for the framework's own route and config files under `src/`, so it missed them:
+after an upgrade that changed one, apps kept the old table until it was cleared by hand.
+::
+
+### Migration Notes
+
+- Run `php glueful container:compile` after upgrading so the compiled container gains `isResolved()`.
+- The deprecated `ResultProcessor` and `QueryBuilder`'s `$resultProcessor` argument are removed; code constructing a
+  `QueryBuilder` directly drops that argument.
+- Logs from requests that were never authenticated no longer carry `user_id`.
+
+## v1.107.0 - Atlas
+**Released: December 8, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-sparkles"}
+#description
+**Minor: scheduler task ids, outcome events and single-task runs.** Low-to-moderate risk. No schema or configuration
+changes; forced and single runs now take the task's lock, and a few edge cases of `runJob()` behave differently (see
+Migration Notes).
+::
+
+### Key Highlights
+
+::card
+#title
+Stable ids for scheduled tasks
+#description
+Every task now has an id: `db:{name}` for a stored task and `mem:{key}` for an in-memory one, where the key is an
+optional `id` on a `schedule.jobs` entry (or `JobScheduler::register()`'s new fourth argument) and otherwise the name.
+Tasks that share an id are kept but marked `ambiguous`, with a warning. `JobScheduler::inventory()` lists the tasks the
+scheduler would load without running or writing anything, and `queue:scheduler list` shows each id.
+::
+
+::card
+#title
+One outcome event per run
+#description
+Due, forced and single runs all go through one path and dispatch exactly one `ScheduledJobSucceeded` or
+`ScheduledJobFailed` through the PSR-14 dispatcher, after the lock is released. A failure carries its `phase`:
+`acquire` (the lock couldn't be taken), `run` (the task threw) or `release` (the task succeeded but the lock release
+failed). A lock conflict, or a lock manager that never runs the task, is a skip and fires nothing.
+::
+
+::card
+#title
+Run one task by id
+#description
+`php glueful queue:scheduler run --job=<id>` (and `JobScheduler::runJobById()`) runs exactly one task under its lock.
+The match is strict: an unknown or ambiguous id is refused, as is `--job` with `--force`. Skipped results carry a
+`reason` (`already_running` or `not_run`) and the command says which.
+::
+
+::card
+#title
+One failure row per failing stored task
+#description
+A failing stored task no longer gets a second "Lock error:" `job_executions` row and log line. "Lock error" now means
+the lock itself failed.
+::
+
+### Migration Notes
+
+- `schedule.database_store` is now read (default `true`); set it to `false` to stop the scheduler using
+  `scheduled_jobs`.
+- `runAllJobs()` (`--force`) and `runJob()` take the task's lock, so a task already running is skipped;
+  `runJob()` returns `null` then.
+- Overriding the protected `runJobWithLock()` no longer changes how due runs execute.
+- A task that itself throws `LockConflictedException` after starting is now reported as a failed run, not skipped.
+- Give tasks that share a name an explicit `id` (config `'id' => '...'`) to track and re-run them separately.
+
+## v1.106.0 - Atik
+**Released: December 6, 2026**
+
+::u-alert{color="info" variant="subtle" icon="i-tabler-sparkles"}
+#description
+**Minor: new contract and route switch.** Low-to-moderate risk. No schema changes; nothing changes until a binding
+provider opts in or you turn the switch off.
+::
+
+### Key Highlights
+
+::card
+#title
+Binding providers can refuse an id
+#description
+Creating a bound webhook subscription or API key only checked that the binding's type was being enforced, so any id
+was accepted, including an owner that doesn't exist or is inactive. A provider can now also implement
+`Glueful\Bindings\Contracts\ValidatesBindingTargets::accepts()`, and `Webhook::subscribe()` and
+`ApiKeyService::create()` refuse an id it rejects. The check sits below the routes, so the framework's
+`/webhooks/subscriptions` route, your own routes and `apikey:create` are all refused the same way.
+::
+
+::card
+#title
+Route switch for the webhook management routes
+#description
+`WEBHOOKS_ROUTES_ENABLED=false` (`api.webhooks.routes.enabled`) removes `/webhooks/subscriptions` and
+`/webhooks/deliveries` for apps that manage webhooks themselves. Dispatching and delivery are unaffected, and the
+change takes effect even with a cached route table.
+::
+
+### Migration Notes
+
+- None required. Existing binding providers accept any id until they implement `ValidatesBindingTargets`.
+- `BindingRefusedException` from `Webhook::subscribe()` / `ApiKeyService::create()` can now also mean the provider
+  refused the id; the webhook create route's `422` body carries the reason.
+- Apps with their own `config/api.php` can add `'routes' => ['enabled' => env('WEBHOOKS_ROUTES_ENABLED', true)]`
+  under `webhooks`.
+
 ## v1.105.6 - Aspidiske
 **Released: December 5, 2026**
 

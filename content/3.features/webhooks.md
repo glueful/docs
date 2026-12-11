@@ -343,6 +343,10 @@ Core ships `routes/webhooks.php`, which mounts `WebhookController` under the API
 
 `{id}` is the subscription or delivery **uuid**. Creating a subscription takes `{"url": "...", "events": ["order.*"], "metadata": {}}` and returns `201` with the secret. That response and `rotate-secret` are the only ones that include it. The routes are rate limited, and the actions carry `#[ApiOperation]`/`#[ApiResponse]` attributes, so they show up in the generated [OpenAPI](/advanced/openapi) spec.
 
+Applications that manage webhooks through their own endpoints, or not at all, can switch these routes off with `WEBHOOKS_ROUTES_ENABLED=false` (`api.webhooks.routes.enabled`, **since 1.106**). It's a [route switch](/essentials/routing#route-switches), so the change takes effect even with a cached route table. Dispatching and delivery are unaffected.
+
+A subscription can also be created with a `binding` (`{"type": "...", "id": "..."}`); it then receives only events raised inside that binding. Creating it is refused with `422` unless a binding provider is enforcing that type. **Since 1.106**, a provider that also implements `Glueful\Bindings\Contracts\ValidatesBindingTargets` decides whether the id itself is acceptable (for example, an existing, active owner). The check runs in `Webhook::subscribe()`, so it applies to these routes, your own and the CLI alike, and the same check guards creating bound API keys.
+
 ::u-alert{color="warning" variant="subtle" icon="i-lucide-triangle-alert"}
 **Since 1.91:** if your app mounted `WebhookController` on these paths itself, remove those routes.
 ::
