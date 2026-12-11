@@ -5,6 +5,59 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.109.0 - Azmidi
+**Released: December 11, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-alert-triangle"}
+#description
+**Minor: typed-request and field-selection contracts.** Moderate risk. No configuration or schema changes, but error
+bodies, status codes and messages change for typed request DTOs and `?fields=`; read the Migration Notes before
+upgrading clients that parse them.
+::
+
+### Key Highlights
+
+::card
+#title
+Typed request DTOs answer bad input with `400` or `422`, never `500`
+#description
+Malformed JSON is a `400` `Malformed JSON body.`, and a JSON array or bare value a `400` `The request body must be a
+JSON object.`. A value of the wrong type, a `null` for a field that can't hold one, or an integer outside PHP's range
+is a `422` (`Expected type integer.`, `This field must not be null.`, `Value is out of range.`) where it used to be a
+`TypeError` or a silently capped number. Every missing field reads `This field is required.`, from the body, the path
+or the query string alike.
+::
+
+::card
+#title
+`?fields=` selects what it says, and refuses before the handler
+#description
+Selection works inside the response's `data`, dotted paths narrow nested objects, and `*` returns every field. A bad
+selection (unbalanced parentheses, too deep, too many fields, or an unknown field in strict mode) is refused before the
+handler runs, so a `POST` no longer commits and then answers `400`. In strict mode a handler's `ResponseData` return
+type is a field contract checked at any depth. Selected responses keep their JSON encoding.
+::
+
+::card
+#title
+One error envelope everywhere
+#description
+Field-selection errors use the standard envelope with the reason in `error.details`. Every error carries an
+`error_code` (the router's 404 and 405 too; 413 and 415 now have their own), a UTC `timestamp` and the `request_id`,
+and every response carries `X-Request-Id`. A handler that declares a typed response and returns `null` is a `500`
+instead of an empty `200`.
+::
+
+### Migration Notes
+
+- Field-selection errors: read the reason from `error.details.reason` (was `error.code`) and its members from
+  `error.details` (was `error.meta`).
+- Request DTOs: malformed or non-object JSON bodies are now `400`, not `422`; `{}`, `[]` and an empty body still mean
+  no fields. Clients matching message text should expect `This field is required.` and `Expected type ….`.
+- Strict `#[Fields]` routes whose handler returns a `ResponseData` DTO now refuse unknown `?fields=` paths before the
+  handler.
+- Error timestamps are UTC; a client-supplied `X-Request-Id` is not echoed back.
+
 ## v1.108.1 - Azha
 **Released: December 10, 2026**
 

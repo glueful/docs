@@ -33,7 +33,7 @@ GET /users?fields=id,name,posts(id,title,comments(text))
 
 Notes:
 - Use `expand=relation1,relation2` (dot paths for nesting) with REST syntax to request nested relations.
-- `*` selects everything, or the whitelist when one applies: `?fields=*&expand=posts`.
+- `*` selects everything, or the whitelist when one applies: `?fields=*&expand=posts`. (**Since 1.109.** Before, `*` on a route without a whitelist returned `[]`.)
 - If `fields` contains a `(`, the whole value is parsed as GraphQL‑style. That is why parameterized transformations can't be used in `fields` (see below).
 
 ### Transformations and aliases (REST syntax)
@@ -75,7 +75,7 @@ The middleware:
 - Does nothing when neither `fields` nor `expand` is present
 - Parses `fields`/`expand` into a `FieldSelector` and stores it at `$request->attributes->get(FieldSelector::class)`
 - Projects `application/json` responses using `Projector`
-- Returns `400` with `{"error": {"code", "message", "meta"}}` when the selection is invalid
+- Returns `400` in the standard error envelope when the selection is invalid, with the reason in `error.details` (see [Error Handling](#error-handling))
 - Adds an `X-Fields-Tree` header with a preview of the parsed tree when the request has `?fields_debug=1`
 
 ## Route Options with `#[Fields]`
@@ -102,6 +102,8 @@ public function show(string $id, FieldSelector $selector): array
 ```
 
 `#[Fields]` options: `strict`, `allowed`, `whitelistKey`, `maxDepth`, `maxFields`, `maxItems`, `useAdvancedPatterns`. For fluent routes, use `->setFieldsConfig([...])` with the same keys. A strict whitelist violation returns `400`.
+
+In strict mode, a handler that declares a `ResponseData` return type is a field contract too: a requested path the DTO does not have is a `400` (`INVALID_FIELDS`, with every unknown path in `details.unknown`), at any depth, before the handler runs. The fields are the DTO's documented schema, the one the generated OpenAPI shows: its public properties, nested DTOs, and `#[ArrayOf]` / `@var` list items. A field whose shape isn't declared (an untyped `array`, `mixed`) accepts any child; a scalar, enum or date accepts none. A DTO that shapes itself with `toArray()` has no contract. Without strict mode, unknown fields are ignored. (**Since 1.109.**)
 
 ::u-alert{color="info" variant="subtle" icon="i-lucide-info"}
 **Since 1.91.** Earlier versions stored `#[Fields]` config without attaching the middleware, so responses weren't projected unless `field_selection` was listed by hand, and route-cached routes lost their fields config. `#[Fields]` routes now project by `?fields=` / `?expand=` and can return `400` in strict mode. Run `php glueful route:cache:clear` on deploy.
@@ -229,11 +231,28 @@ The projector records N+1 risk detections and projection metrics via `FieldSelec
 ## Error Handling
 
 `InvalidFieldSelectionException` is raised for:
-- Depth exceeded (tune `maxDepth`)
-- Too many fields (tune `maxFields`)
-- Unknown fields in strict mode (fix request or whitelist)
+- Unbalanced parentheses (`INVALID_SYNTAX`)
+- Depth exceeded (`DEPTH_EXCEEDED`; tune `maxDepth`)
+- Too many fields (`FIELDS_LIMIT`; tune `maxFields`)
+- Unknown fields in strict mode (`INVALID_FIELDS`, `Unknown fields: a, b.`; fix the request, the whitelist or the response DTO)
 
-The middleware converts it into a `400` JSON response whose `error.code` names the reason.
+It renders as a `400` in the standard error envelope, from the middleware or, when thrown elsewhere, from the exception handler. The reason and its members are in `error.details`:
+
+```json
+{
+  "success": false,
+  "message": "Invalid field selection at position 11.",
+  "error": {
+    "code": 400,
+    "error_code": "BAD_REQUEST",
+    "timestamp": "2026-12-11T10:00:00+00:00",
+    "request_id": "req_9b2e41c07a1d",
+    "details": { "reason": "INVALID_SYNTAX", "position": 11 }
+  }
+}
+```
+
+**Since 1.109.** Before, the body was `{"error": {"code": "<REASON>", "message", "meta"}}`, and the exception thrown outside the middleware was a `500`. Clients that read `error.code` for the reason should read `error.details.reason`.
 
 ## Tooling & Metrics
 
