@@ -5,6 +5,79 @@ description: Curated highlights, migration guidance, and structured summaries of
 
 > This page is a curated layer over the raw authoritative `CHANGELOG.md`. For complete detail (including every Added/Changed/Removed/Fix line) consult the full changelog.
 
+## v1.110.0 - Baekdu
+**Released: December 21, 2026**
+
+::u-alert{color="warning" variant="subtle" icon="i-tabler-shield-lock"}
+#description
+**Minor: security and session fixes, recommended for every application.** Moderate risk. No schema or required
+configuration changes, but private-upload responses, proxy handling, the nightly maintenance jobs and the exit code of
+a failed boot change; read the Migration Notes before upgrading.
+::
+
+### Key Highlights
+
+::card
+#title
+Private files keep their storage address private
+#description
+A bucket with a public address serves a file to anyone who knows its name. That name no longer appears in the answers
+about a private blob: downloads are named `<uuid>.<ext>`, `POST /blobs` answers a private upload with a signed link and
+a `null` `path`, and blob info and the generic resource routes leave the address out. Stored resized copies have names
+that can't be guessed, and an empty `APP_KEY` no longer signs links.
+::
+
+::card
+#title
+Stricter sign-in and refresh
+#description
+Every password login passes the two-factor gate, whatever other fields the body has. A refresh token used again more
+than 30 seconds after its rotation ends its session, and an account that may not sign in may not refresh either.
+`TRUSTED_PROXIES` now applies to every request, so rate limits, IP allow-lists and logs see the client's own address.
+::
+
+::card
+#title
+Users stay signed in
+#description
+The nightly cleanup no longer ends sessions that still have a valid refresh token, and two browser tabs refreshing at
+once no longer sign the user out. An expired access token is answered with `TOKEN_EXPIRED`, so clients know to refresh.
+::
+
+::card
+#title
+Maintenance jobs delete what they should
+#description
+`cache_maintenance` removes expired entries only; it used to empty `storage/cache`, compiled container and routes
+included. Log cleanup follows the application's retention settings, and old ended sessions are deleted at last.
+::
+
+::card
+#title
+An application boots without a reachable database
+#description
+A `Connection` opens its database on the first query, so an installer can start before the database settings are right.
+A command whose application fails to start exits with `255` instead of `0`, and the core auth tables can be created on
+MySQL.
+::
+
+### Migration Notes
+
+- Run `php glueful blobs:variants:prune --all` once, and clear the CDN's cache if it may hold resized private images.
+- Set `APP_KEY` (`php glueful generate:key`) if it is empty: signed links can't be made without a secret.
+- Clients reading `path`, `filename` or `url` from a private upload should use `blob_uuid` and ask for a link when they
+  need one.
+- Storage names given out before the upgrade still work on a public bucket, and public thumbnails of earlier private
+  uploads stay in `thumbs/`. See the changelog for what to check.
+- Behind a proxy, check `TRUSTED_PROXIES`: it now takes effect, and the proxy must set or remove the `X-Forwarded-*`
+  headers itself.
+- Log users in with `LoginOrchestrator::login()`: `AuthenticationService::authenticate()` returns `null` for accounts
+  with two-factor on.
+- Clients must store the new refresh token from every refresh, and read `TOKEN_EXPIRED` for an expired access token.
+- The first session and log cleanups may delete many old rows. Raise the retention values first if you need them.
+- Use `cache:clear` to clear the cache; `cache:maintenance` removes expired entries only.
+- A deploy script that stops at a `php glueful` command after upgrading was hiding a failed boot; its output says why.
+
 ## v1.109.0 - Azmidi
 **Released: December 11, 2026**
 
